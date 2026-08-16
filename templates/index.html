@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Image Recognition System</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <span class="tag">Computer Vision</span>
+            <h1>Image Recognition System</h1>
+            <p>Upload any image to classify objects using a Deep Learning MobileNetV2 Neural Network.</p>
+        </header>
+
+        <div class="main-grid">
+            <!-- Upload Box -->
+            <div class="card upload-card">
+                <div class="drop-zone" id="dropZone">
+                    <input type="file" id="fileInput" accept="image/*" hidden>
+                    <div class="icon">📷</div>
+                    <p class="drop-text">Drag & drop your image here, or <span class="accent">browse</span></p>
+                    <span class="file-info">Supports JPEG, PNG, WEBP</span>
+                </div>
+
+                <div class="preview-box" id="previewBox" style="display: none;">
+                    <img id="imagePreview" src="" alt="Uploaded preview">
+                    <button class="btn-reset" id="resetBtn">Upload Another Image</button>
+                </div>
+            </div>
+
+            <!-- Results Box -->
+            <div class="card result-card" id="resultCard" style="display: none;">
+                <h2>Model Predictions</h2>
+                <div class="primary-result" id="primaryResult"></div>
+                <div class="confidence-list" id="confidenceList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewBox = document.getElementById('previewBox');
+        const imagePreview = document.getElementById('imagePreview');
+        const resetBtn = document.getElementById('resetBtn');
+        const resultCard = document.getElementById('resultCard');
+        const primaryResult = document.getElementById('primaryResult');
+        const confidenceList = document.getElementById('confidenceList');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) handleImage(e.target.files[0]);
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('active');
+        });
+
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('active'));
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('active');
+            if (e.dataTransfer.files.length) handleImage(e.dataTransfer.files[0]);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            fileInput.value = '';
+            previewBox.style.display = 'none';
+            dropZone.style.display = 'flex';
+            resultCard.style.display = 'none';
+        });
+
+        async function handleImage(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please upload a valid image file.');
+                return;
+            }
+
+            // Preview local image
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                dropZone.style.display = 'none';
+                previewBox.style.display = 'flex';
+            };
+            reader.readAsDataURL(file);
+
+            // Send to Flask Backend
+            const formData = new FormData();
+            formData.append('file', file);
+
+            resultCard.style.display = 'block';
+            primaryResult.innerHTML = '<em>Running MobileNetV2 Inference...</em>';
+            confidenceList.innerHTML = '';
+
+            try {
+                const res = await fetch('/api/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    const top = data.top_prediction;
+                    primaryResult.innerHTML = `
+                        <span class="primary-label">${top.label}</span>
+                        <span class="primary-score">${top.confidence}% Match</span>
+                    `;
+
+                    confidenceList.innerHTML = data.predictions.map(pred => `
+                        <div class="prediction-item">
+                            <div class="item-header">
+                                <span>${pred.label}</span>
+                                <span>${pred.confidence}%</span>
+                            </div>
+                            <div class="bar-bg">
+                                <div class="bar-fill" style="width: ${pred.confidence}%;"></div>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    primaryResult.innerHTML = `<span style="color:#ef4444;">Error: ${data.message}</span>`;
+                }
+            } catch (err) {
+                primaryResult.innerHTML = '<span style="color:#ef4444;">Failed to connect to backend server.</span>';
+            }
+        }
+    </script>
+</body>
+</html>
